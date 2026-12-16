@@ -17,6 +17,8 @@ public sealed partial class MainWindow : Window
     private bool dialogOpen;
     public MainViewModel ViewModel { get; }
     public event Action? ExitRequested;
+    public event Func<Task>? UpdatesRequested;
+    public bool HasOpenDialog => dialogOpen;
 
     public MainWindow(MainViewModel model, Func<ShortcutSettings> getSettings)
     {
@@ -131,6 +133,47 @@ public sealed partial class MainWindow : Window
 
     private async void ForgetClicked(object sender, RoutedEventArgs args) => await ConfirmForgetAsync();
     private void ExitClicked(object sender, RoutedEventArgs args) => ExitRequested?.Invoke();
+
+    private async void UpdatesClicked(object sender, RoutedEventArgs args)
+    {
+        if (UpdatesRequested is not null) await UpdatesRequested();
+    }
+
+    public void ShowUpdateStatus(AppUpdateReply reply)
+    {
+        UpdateStatus.Message = reply.Message;
+        UpdateStatus.Severity = reply.IsError ? InfoBarSeverity.Error : InfoBarSeverity.Informational;
+        UpdateStatus.IsOpen = true;
+    }
+
+    public void SetUpdateBusy(bool busy)
+    {
+        UpdatesButton.IsEnabled = !busy;
+        if (busy) ShowUpdateStatus(new("Checking or downloading updates..."));
+    }
+
+    public async Task<bool> ConfirmUpdateAsync(string version, bool restart)
+    {
+        if (dialogOpen || ViewModel.IsBusy) return false;
+        ShowWindow();
+        dialogOpen = true;
+        try
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Root.XamlRoot,
+                Title = restart ? "Restart to update?" : $"Window Gather {version} is available",
+                Content = restart
+                    ? "The update is downloaded. Restart Window Gather now? Saved recovery and shortcuts will be kept. No windows will be moved."
+                    : "Download the update from this project's GitHub Releases? You will be asked again before restarting.",
+                PrimaryButtonText = restart ? "Restart and update" : "Download update",
+                CloseButtonText = "Not now",
+                DefaultButton = ContentDialogButton.Close
+            };
+            return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        }
+        finally { dialogOpen = false; }
+    }
 
     public async Task<bool> ConfirmShortcutAsync(OperationKind kind, Display? target)
     {

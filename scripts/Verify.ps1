@@ -16,6 +16,7 @@ try {
     & .\scripts\VerifyDependencies.ps1
     & .\scripts\Test-Release.ps1
     & .\scripts\Test-Publish.ps1
+    & .\scripts\Test-Updater.ps1
     Invoke-Dotnet tool restore
     Invoke-Dotnet restore .\WindowGather.slnx --locked-mode --nologo
     $run = Join-Path 'artifacts' ('coverage-' + [guid]::NewGuid().ToString('N'))

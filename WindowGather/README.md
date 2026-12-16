@@ -38,6 +38,27 @@ dropdown; these are not necessarily the numbers shown in Windows Settings.
 Selecting a display does not move any windows until you click Gather. Selection
 is locked during a gather session, but Identify remains available.
 
+### Updating
+
+Updater-enabled releases offer `WindowGather.Desktop-win-x64-Setup.exe` and
+`WindowGather.Desktop-win-arm64-Setup.exe` in addition to the portable archives.
+The per-user installer uses `%LOCALAPPDATA%\WindowGather.Desktop`, separate from
+recovery and shortcuts in `%LOCALAPPDATA%\WindowGather`.
+
+Installed builds check stable GitHub Releases at startup and when you click
+**Check for updates**. You must approve the download and then separately approve
+**Restart and update**. A pending window operation or confirmation prevents
+restart; retry after it finishes. Saved recovery and shortcuts are not deleted,
+and updating does not move application windows. Failed checks/downloads are shown
+in a separate update status, with **Check for updates** available to retry.
+Only the process architecture's stable update channel is used.
+
+Standalone portable EXEs still require manual replacement. Use **Download latest
+release**, exit the old version, and extract the new archive. Historical binaries
+must be updated manually before the installed updater is available. Startup checks
+contact GitHub, but do not upload recovery data, window identities or shortcuts.
+No update is silently applied on startup after you defer a restart.
+
 ### Shortcuts and tray
 
 - **Ctrl+Alt+F11** (default): gather onto the display under the mouse pointer. The pointer

@@ -44,6 +44,33 @@ internal static class UiParityTests
             var picker = (ComboBox)root.FindName("DisplayPicker");
             var preview = (Canvas)root.FindName("Preview");
             var details = (TextBox)root.FindName("Details");
+            Task<bool> updateConsent = window.ConfirmUpdateAsync("9.8.7", restart: false);
+            ContentDialog updateDialog = await WaitForDialogAsync(root, updateConsent);
+            Check(updateDialog.DefaultButton == ContentDialogButton.Close &&
+                updateDialog.Title.ToString()!.Contains("9.8.7") &&
+                updateDialog.Content.ToString()!.Contains("GitHub"),
+                "Update download prompt names the release source and defaults to Not now.");
+            Check(!await window.ConfirmUpdateAsync("9.8.7", restart: true),
+                "Overlapping update dialogs are rejected.");
+            updateDialog.Hide();
+            Check(!await updateConsent && !window.HasOpenDialog, "Declining an update closes the dialog without restarting.");
+            updateConsent = window.ConfirmUpdateAsync("9.8.7", restart: true);
+            updateDialog = await WaitForDialogAsync(root, updateConsent);
+            Button restartUpdate = Descendants(updateDialog).OfType<Button>()
+                .Single(b => Equals(b.Content, "Restart and update"));
+            var updatePeer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(restartUpdate);
+            ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)updatePeer.GetPattern(
+                Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)).Invoke();
+            Check(await updateConsent && !model.HasRecovery, "Restart needs its own approval and does not move windows.");
+            window.SetUpdateBusy(true);
+            Check(!((Button)root.FindName("UpdatesButton")).IsEnabled, "Update requests disable the update button.");
+            window.SetUpdateBusy(false);
+            window.ShowUpdateStatus(new("Simulated update failure.", IsError: true));
+            var updateStatus = (InfoBar)root.FindName("UpdateStatus");
+            Check(updateStatus.IsOpen && updateStatus.Severity == InfoBarSeverity.Error &&
+                ((Button)root.FindName("UpdatesButton")).IsEnabled,
+                "Update failures remain visible while allowing retry.");
+            updateStatus.IsOpen = false;
             Check(preview.Children.Count == 2 && picker.SelectedItem is Display, "Preview and dropdown populated.");
             model.SelectedDisplay = desktop.Displays[1];
             await SettleAsync();
@@ -54,8 +81,7 @@ internal static class UiParityTests
             var restore = Descendants(root).OfType<Button>().Single(b => Equals(b.Content, "Restore borrowed windows"));
             Check(gather.IsEnabled && !restore.IsEnabled, "Real command bindings initially enabled.");
             Task<bool> confirmation = window.ConfirmShortcutAsync(OperationKind.GatherSelected, model.SelectedDisplay);
-            await SettleAsync();
-            ContentDialog shortcutDialog = OpenShortcutDialog(root);
+            ContentDialog shortcutDialog = await WaitForDialogAsync(root, confirmation);
             Check(shortcutDialog.DefaultButton == ContentDialogButton.Close &&
                 shortcutDialog.Content.ToString()!.Contains("visible"), "Shortcut prompt defaults to Cancel and warns about display exposure.");
             Check(!await window.ConfirmShortcutAsync(OperationKind.GatherSelected, model.SelectedDisplay),
@@ -63,8 +89,7 @@ internal static class UiParityTests
             shortcutDialog.Hide();
             Check(!await confirmation && !model.HasRecovery, "Cancelling a real shortcut dialog moves nothing.");
             confirmation = window.ConfirmShortcutAsync(OperationKind.GatherSelected, model.SelectedDisplay);
-            await SettleAsync();
-            shortcutDialog = OpenShortcutDialog(root);
+            shortcutDialog = await WaitForDialogAsync(root, confirmation);
             Button approve = Descendants(shortcutDialog).OfType<Button>()
                 .Single(b => Equals(b.Content, "Gather windows"));
             var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(approve);
@@ -151,7 +176,7 @@ internal static class UiParityTests
             Check(window.AppWindow.IsVisible && model.ShortcutReference == reference, "Reopen preserves state.");
             File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "ui-parity-results.txt"),
                 "PASS WinUI XAML selection, command invalidation, recovery lock, persistent recovery, resident exclusion, " +
-                "shortcut confirmation/cancellation/default/overlap, " +
+                "shortcut confirmation/cancellation/default/overlap, update consent/restart/error/retry, " +
                 "partial restore, destination disconnect, durable pending warning, reconnect without movement, " +
                 "error visibility, pinned footer with simultaneous warnings, one summary, compact layout, light/dark themes, restart, close-to-hide and reopen.");
         }
@@ -178,9 +203,19 @@ internal static class UiParityTests
     }
 
     private static async Task SettleAsync() => await Task.Delay(150);
-    private static ContentDialog OpenShortcutDialog(Grid root) =>
-        VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot)
-            .SelectMany(p => Descendants(p.Child).Prepend(p.Child)).OfType<ContentDialog>().Single();
+    private static async Task<ContentDialog> WaitForDialogAsync(Grid root, Task<bool> confirmation)
+    {
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            ContentDialog? dialog = VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot)
+                .SelectMany(p => Descendants(p.Child).Prepend(p.Child)).OfType<ContentDialog>().SingleOrDefault();
+            if (dialog is not null) return dialog;
+            if (confirmation.IsCompleted)
+                throw new InvalidOperationException($"Confirmation completed before showing a dialog: {await confirmation}.");
+            await Task.Delay(50);
+        }
+        throw new TimeoutException("Confirmation dialog did not open.");
+    }
     private static void Check(bool success, string message)
     {
         if (!success) throw new InvalidOperationException("UI parity failed: " + message);

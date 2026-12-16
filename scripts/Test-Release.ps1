@@ -64,6 +64,23 @@ try {
         New-ReleaseZip $package $archive $timestamp
         $verified = Assert-ReleaseArchive $archive $version $commit $runtime
         Check (-not $verified.authenticodeSigned) 'unsigned declaration'
+        $updaterPayload = Join-Path $package 'updater-payload'
+        $updaterApp = Join-Path $updaterPayload 'lib\app'
+        New-Item -ItemType Directory -Path $updaterApp -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $package 'WindowGather.WinUI.exe') -Destination $updaterApp
+        $updaterMetadata = "<package><metadata><id>WindowGather.Desktop</id><version>$($version.Version)</version><channel>$runtime</channel><rid>$runtime</rid><mainExe>WindowGather.WinUI.exe</mainExe></metadata></package>"
+        $updaterMetadata | Set-Content -LiteralPath (Join-Path $updaterPayload 'WindowGather.Desktop.nuspec')
+        $updaterMetadata | Set-Content -LiteralPath (Join-Path $updaterApp 'sq.version')
+        $updaterName = "WindowGather.Desktop-$($version.Version)-$runtime-full.nupkg"
+        $updaterPackage = Join-Path $temporary $updaterName
+        New-ReleaseZip $updaterPayload $updaterPackage $timestamp
+        Remove-Item -LiteralPath $updaterPayload -Recurse -Force
+        'Synthetic setup, never executed.' |
+            Set-Content -LiteralPath (Join-Path $temporary "WindowGather.Desktop-$runtime-Setup.exe")
+        @{ Assets = @(@{
+            PackageId = 'WindowGather.Desktop'; Version = $version.Version; Type = 'Full'; FileName = $updaterName
+            SHA256 = Get-ReleaseHash $updaterPackage; Size = (Get-Item -LiteralPath $updaterPackage).Length
+        }) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $temporary "releases.$runtime.json")
         Reject { Assert-ReleaseArchive $archive $version ('a' * 40) $runtime } 'mismatched source commit'
         Reject { Assert-ReleaseArchive $archive (Get-ReleaseVersion v3.4.6) $commit $runtime } 'mismatched tag'
         Reject { Assert-ReleaseArchive $archive $version $commit 'win-other' } 'mismatched RID'

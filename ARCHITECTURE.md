@@ -134,10 +134,10 @@ movement checks require a multi-monitor desktop.
 ## Toolchain and quality gates
 
 `global.json` pins SDK 10.0.401, and `Directory.Build.props` selects stable
-C# 14 explicitly. Windows App SDK is 2.5.1; CommunityToolkit.Mvvm is 8.4.2.
+C# 14 explicitly. Windows App SDK is 2.7.2; CommunityToolkit.Mvvm is 8.4.2.
 NuGet lock files and the local tool manifest pin dependencies and tools.
 Testing uses VSTest, xUnit and coverlet.collector, not the separate MTP
-integration. Local tools are Stryker 5.0.0 and ReportGenerator 5.5.11.
+integration. Local tools are Stryker 5.2.0 and ReportGenerator 5.6.3.
 
 ```powershell
 .\scripts\Verify.ps1

@@ -109,6 +109,50 @@ replaced. Changing signing policy or producing different signed bytes requires
 a new version/tag. ZIP entry timestamps are taken from the source commit,
 although byte reproducibility across changed tools/runners is not promised.
 
+## Velopack installers and updates
+
+Updater-enabled releases retain both existing portable archives and add three
+assets per architecture:
+
+- `WindowGather.Desktop-win-x64-Setup.exe` (or `win-arm64`): per-user installer.
+- `WindowGather.Desktop-<version>-win-x64-full.nupkg`: complete update payload.
+- `releases.win-x64.json`: architecture-specific stable update feed.
+
+All nine final assets, including the two portable ZIPs and outer
+`SHA256SUMS.txt`, are published through the existing immutable-release
+path. Old releases are never extended or overwritten. A failed partial publication
+still requires deliberate maintainer recovery.
+
+`Release.ps1 -Stage Package` invokes `Pack-Updater.ps1` using the pinned local
+Velopack CLI. Restore tools first with `dotnet tool restore`. The package reuses
+the verified single-file application, keeps Velopack's bootstrap check enabled,
+and suppresses Velopack's separate portable ZIP to preserve the established
+standalone format. No prior release is downloaded and no deltas are generated.
+The application selects the matching process-architecture channel and excludes
+prereleases/downgrades.
+
+The package ID is `WindowGather.Desktop` so installation/uninstallation cannot
+own the separate `WindowGather` recovery/settings directory. Stable feeds and
+full packages must be uploaded alongside the installers for update discovery.
+Existing standalone EXEs need a manual migration to the installer; they do not
+become self-updating.
+
+Required-signing jobs sign the application before packaging and the generated
+installer afterwards, with the same protected OIDC policy. Publication requires
+a trusted timestamped installer signature when the portable release is signed
+or repository signing is required. Final verification checks package/feed
+version, RID/channel, package size and SHA-256, and matches the packaged
+application byte-for-byte to the source-verified portable archive. It then
+checksums every final asset, including the signed installer. Feeds and hashes do
+not authenticate an unsigned publisher; existing signing limitations remain.
+
+`Test-Updater.ps1` checks packaging command contracts and rejects mismatched
+package identity, executable bytes and feed checksums using disposable fixtures.
+Real packaging can be smoke-tested without installation by calling
+`Pack-Updater.ps1` on a published EXE, followed by `Assert-UpdaterAssets`.
+Never run an installer as part of ordinary CI or replace a user's installation
+for an automated test.
+
 ## Local, unsigned packages
 
 From a clean committed checkout, with the pinned SDK on Windows:

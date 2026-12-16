@@ -44,7 +44,14 @@ These checks are defense in depth, not a boundary against a hostile same-user
 process racing filesystem operations. Do not delete recovery casually: it holds
 the return positions for borrowed windows.
 
-The app has no telemetry, networking, auto-update or display-setting changes.
+The app has no telemetry or display-setting changes. Updater-enabled installer
+builds contact this project's public GitHub Releases at startup and on manual
+checks. They do not transmit window identities, recovery data or shortcuts.
+Downloads and restart each require consent; standalone portable EXEs remain
+manually updated. Updates use architecture-specific stable feeds without embedded
+credentials. Unsigned releases and their feed hashes do not authenticate a
+compromised publisher; required signing retains the protected release policy.
+The installer owns `WindowGather.Desktop`, separate from `WindowGather` state.
 GitHub download/build tooling is separate from the runtime executable.
 Use least privilege; do not bypass OS warnings on another user's behalf.
 

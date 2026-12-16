@@ -14,6 +14,7 @@ public partial class App : Microsoft.UI.Xaml.Application
     private MainViewModel? model;
     private OperationCoordinator? coordinator;
     private ShortcutMovement? shortcutMovement;
+    private AppUpdateFlow? updateFlow;
 #endif
 
     public App()
@@ -87,6 +88,16 @@ public partial class App : Microsoft.UI.Xaml.Application
             model.UpdateShortcuts(shortcuts.Activate(startup.settings));
             window = new MainWindow(model, () => shortcuts.Settings);
             shortcutMovement = new ShortcutMovement(coordinator, startup.engine.GetPointerDisplay, window.ConfirmShortcutAsync);
+            updateFlow = new AppUpdateFlow(new VelopackUpdates(),
+                version => window.ConfirmUpdateAsync(version, restart: false),
+                version => window.ConfirmUpdateAsync(version, restart: true),
+                apply =>
+                {
+                    if (coordinator.HasWorkPending || shortcutMovement.IsPending || window.HasOpenDialog) return false;
+                    apply();
+                    return true;
+                });
+            window.UpdatesRequested += CheckUpdatesAsync;
             window.ExitRequested += ExitApplication;
             model.AttentionRequested += window.ShowWindow;
             model.IdentifyRequested += () =>
@@ -139,6 +150,7 @@ public partial class App : Microsoft.UI.Xaml.Application
                 model.Summary = $"Recovery available: {coordinator.State.BorrowedCount} borrowed windows. Click Restore to send them home.";
             else if (!model.HasDetails) model.Summary = "Ready. Choose the display you want to work on.";
             await model.NotifyTopologyChangedAsync();
+            await CheckUpdatesAsync();
         }
         catch (Exception error)
         {
@@ -149,6 +161,14 @@ public partial class App : Microsoft.UI.Xaml.Application
     }
 
 #if !UI_PARITY_TEST
+    private async Task CheckUpdatesAsync()
+    {
+        if (updateFlow is null || window is null || updateFlow.IsBusy) return;
+        window.SetUpdateBusy(true);
+        try { window.ShowUpdateStatus(await updateFlow.CheckAsync()); }
+        finally { window.SetUpdateBusy(false); }
+    }
+
     private void ExitApplication()
     {
         if (model?.IsBusy == true || coordinator?.HasWorkPending == true || shortcutMovement?.IsPending == true) return;

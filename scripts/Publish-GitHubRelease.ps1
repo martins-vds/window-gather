@@ -27,8 +27,10 @@ if ($null -eq $tagCommit -and $AutomaticToken) { Assert-AutomaticTagPermission $
 $assets = @()
 foreach ($runtime in @('win-x64', 'win-arm64')) {
     $path = Join-Path $AssetDirectory "window-gather-windows-$($runtime.Substring(4))-$Tag.zip"
-    $null = Assert-ReleaseArchive $path $version $Commit $runtime -SigningRequired:$SigningRequired
+    $manifest = Assert-ReleaseArchive $path $version $Commit $runtime -SigningRequired:$SigningRequired
     $assets += Get-Item -LiteralPath $path
+    $assets += Assert-UpdaterAssets $AssetDirectory $version $runtime $manifest.executableSha256 `
+        -SigningRequired:($SigningRequired -or $manifest.authenticodeSigned)
 }
 foreach ($file in Get-ChildItem -LiteralPath $AssetDirectory -File) {
     if ($file.Name -cnotin @($assets.Name) -and $file.Name -cne 'SHA256SUMS.txt') { throw 'Unexpected release asset.' }

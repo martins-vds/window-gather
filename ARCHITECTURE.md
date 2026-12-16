@@ -138,6 +138,26 @@ C# 14 explicitly. Windows App SDK is 2.7.2; CommunityToolkit.Mvvm is 8.4.2.
 NuGet lock files and the local tool manifest pin dependencies and tools.
 Testing uses VSTest, xUnit and coverlet.collector, not the separate MTP
 integration. Local tools are Stryker 5.2.0 and ReportGenerator 5.6.3.
+The WinUI composition also pins Velopack SDK and local `vpk` CLI to 1.2.161.
+
+`AppUpdateFlow` exposes the update-consent/retry/restart seam in Application,
+without a third-party dependency. The WinUI `VelopackUpdates` adapter uses the
+public repository's stable GitHub Releases, no embedded credential, and explicit
+`win-x64`/`win-arm64` channels. It never allows a version downgrade. Velopack
+initializes in the explicit STA entry point before XAML or the desktop mutex;
+automatic application of downloaded updates at startup is disabled. Normal
+startup checks and the manual button share one in-flight request guard.
+Downloads and restarts require separate default-decline confirmations. The
+restart callback runs on the UI thread and checks the live operation coordinator,
+pending shortcut confirmation and dialogs before handing off to Velopack.
+Failures stay visible in a separate update InfoBar. Isolated XAML tests skip
+bootstrap/network access and exercise the real consent/error controls.
+
+The installer owns `%LOCALAPPDATA%\WindowGather.Desktop`, not the existing
+`%LOCALAPPDATA%\WindowGather` recovery/settings directory. Portable single-EXE
+archives remain available and use manual downloads instead of self-replacement.
+Both installed and portable variants keep the shared desktop mutex and state
+schemas. Update checks never enumerate or transmit window data.
 
 ```powershell
 .\scripts\Verify.ps1

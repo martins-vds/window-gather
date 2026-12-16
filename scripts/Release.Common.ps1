@@ -86,6 +86,48 @@ function Get-ReleaseHash([string]$Path) {
     (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
+function Assert-UpdaterAssets([string]$Directory, $Version, [string]$Runtime,
+    [string]$ExecutableHash, [switch]$SigningRequired) {
+    if ($Runtime -cnotin @('win-x64', 'win-arm64')) { throw 'Unsupported updater RID.' }
+    $packageName = "WindowGather.Desktop-$($Version.Version)-$Runtime-full.nupkg"
+    $package = Get-Item -LiteralPath (Join-Path $Directory $packageName)
+    $setup = Get-Item -LiteralPath (Join-Path $Directory "WindowGather.Desktop-$Runtime-Setup.exe")
+    $feedFile = Get-Item -LiteralPath (Join-Path $Directory "releases.$Runtime.json")
+    $assets = @((Get-Content -LiteralPath $feedFile.FullName -Raw | ConvertFrom-Json).Assets)
+    if ($assets.Count -ne 1) { throw 'Updater feed must contain exactly the current full release.' }
+    $asset = $assets[0]
+    if ($asset.PackageId -cne 'WindowGather.Desktop' -or $asset.Version -cne $Version.Version -or
+        $asset.Type -cne 'Full' -or $asset.FileName -cne $packageName -or
+        $asset.Size -ne $package.Length -or $asset.SHA256 -ine (Get-ReleaseHash $package.FullName)) {
+        throw 'Updater feed identity, size or package checksum mismatch.'
+    }
+    $zip = [IO.Compression.ZipFile]::OpenRead($package.FullName)
+    try {
+        foreach ($name in @('WindowGather.Desktop.nuspec', 'lib/app/sq.version', 'lib/app/WindowGather.WinUI.exe')) {
+            if (@($zip.Entries | Where-Object { $_.FullName -ceq $name }).Count -ne 1) {
+                throw "Missing/duplicate updater entry: $name"
+            }
+        }
+        foreach ($name in @('WindowGather.Desktop.nuspec', 'lib/app/sq.version')) {
+            $reader = [IO.StreamReader]::new($zip.GetEntry($name).Open())
+            try { [xml]$manifest = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            $metadata = $manifest.package.metadata
+            if ($metadata.id -cne 'WindowGather.Desktop' -or $metadata.version -cne $Version.Version -or
+                $metadata.channel -cne $Runtime -or $metadata.rid -cne $Runtime -or
+                $metadata.mainExe -cne 'WindowGather.WinUI.exe') {
+                throw 'Updater package architecture/version identity mismatch.'
+            }
+        }
+        $stream = $zip.GetEntry('lib/app/WindowGather.WinUI.exe').Open()
+        try { $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant() }
+        finally { $stream.Dispose() }
+        if ($hash -cne $ExecutableHash) { throw 'Updater executable differs from the verified portable release.' }
+    }
+    finally { $zip.Dispose() }
+    if ($SigningRequired) { Assert-TrustedSignature (Get-AuthenticodeSignature -LiteralPath $setup.FullName) }
+    return @($setup, $package, $feedFile)
+}
+
 function Initialize-ReleaseInspection {
     if (-not ('WindowGather.ReleaseInspection' -as [type])) {
         Add-Type -Path (Join-Path $PSScriptRoot 'Release.Inspection.cs')

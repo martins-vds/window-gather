@@ -41,6 +41,20 @@ use **Change shortcuts...** if warned. Current source confirms shortcut movement
 before moving windows and rejects administrator launches. Run normally; do not
 elevate the portable EXE. No telemetry or display-setting changes.
 
+## Updates in current source
+
+The next updater-enabled release adds per-user **Setup.exe** installers for x64
+and ARM64 alongside the existing standalone ZIP downloads. Installer builds use
+Velopack to check this repository's stable GitHub Releases at startup and through
+**Check for updates**. Downloading and restarting each require confirmation.
+Restart is refused while window operations or movement confirmations are active.
+Recovery and shortcuts are kept; updating never gathers or restores windows.
+
+The standalone portable EXE remains a manual-update option: use **Download latest
+release**, exit the old version, then replace it. Older releases do not gain
+automatic updates retroactively. Update checks use the network, not telemetry;
+no window identities, recovery data or shortcuts are sent.
+
 ## Build, understand, contribute
 
 On Windows with the SDK pinned in [`global.json`](global.json):

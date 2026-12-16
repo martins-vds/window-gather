@@ -74,6 +74,7 @@ try {
     $zipHash = Get-ReleaseHash $zip
     "$zipHash  $([IO.Path]::GetFileName($zip))" |
         Set-Content -LiteralPath (Join-Path $root 'SHA256SUMS.txt') -Encoding ascii
+    & .\scripts\Pack-Updater.ps1 -Tag $Tag -Runtime $Runtime -PublishDirectory $publish -OutputDirectory $root
     Write-Output "Package: $zip"
     Write-Output "Source: $commit"
     Write-Output "EXE SHA256: $exeHash"
